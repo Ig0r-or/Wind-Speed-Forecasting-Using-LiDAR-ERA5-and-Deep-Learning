@@ -1,85 +1,108 @@
+# LiDAR + ERA5: análise e alinhamento da velocidade do vento a 100 m
+
 [![UNIVAS](https://img.shields.io/badge/UNIVAS-Institucional-green)](https://www.univas.edu.br/)
-![Status](https://img.shields.io/badge/Exploração_e_Alinhamento_de_Dados-blue)
+![Status](https://img.shields.io/badge/Etapa-Engenharia_e_Validação_de_Dados-blue)
 
-# Estratégias de Alinhamento de dados para a previsão da velocidade do vento com LiDAR & ERA5 #
-Este repositório contém o desenvolvimento de um pipeline computacional para a previsão da velocidade do vento a 100 metros de altura, com foco no entendimento literário e alinhamento de dados pré modelos de aprendizado profundo. 
-Esta fase consiste em desenvolver abordagens de alinhamento de dados observacionais de alta resolução (LiDAR) e reanálises atmosféricas globais gratuitas (ERA5) para posteriormente alimentar modelos de Aprendizado Profundo.
-.
-## 📑 Pilares da Pesquisa ##
-A fundamentação técnica deste projeto está dividida em três pilares fundamentais, conforme estabelecido na fase inicial do estudo:
-### 1. Previsão da Velocidade do Vento
-- Importância: A energia eólica responde por mais de 16% da matriz elétrica brasileira, concentrada majoritariamente no Nordeste. Previsões precisas (horizonte de 12-24h) são críticas para que o Operador Nacional do Sistema (ONS) garanta a estabilidade da rede e gerencie "rampas de vento".
-- Falha de Métodos Tradicionais: Modelos estatísticos como ARIMA e SARIMA frequentemente falham por não conseguirem capturar a natureza caótica, não linear e as dinâmicas de microescala das séries temporais de vento.
-- Soluções em Deep Learning: Redes LSTM (Long Short-Term Memory) são eficazes por modelarem dependências de longo prazo. Arquiteturas Seq2Seq com mecanismo de atenção superam modelos simples ao priorizar informações relevantes em sequências longas e permitir previsões robustas de múltiplos passos.
+Este repositório reúne a trilha de pesquisa baseada em notebooks para investigar a consistência entre medições observacionais de vento obtidas por LiDAR e dados de reanálise ERA5, com foco na velocidade do vento a 100 metros de altura (`ws100`) em uma região costeira do Maranhão.
 
-### 2. Validação de Reanálises Atmosféricas (ERA5)
-- O que é o ERA5: Produzido pelo ECMWF, é a quinta geração de reanálise atmosférica global.
-- Funcionamento: Combina observações históricas (satélites, boias, estações) com modelos numéricos através de técnicas de assimilação de dados, fornecendo uma reconstrução contínua da atmosfera desde 1940.
-- Limitações: Com resolução espacial de ~31 km, o ERA5 apresenta dificuldades em capturar fenômenos de mesoescala e variações de alta frequência em zonas costeiras, tendendo a subestimar a velocidade do vento nessas regiões.
-  
-### 3. Fusão de Dados Heterogêneos
-- Sinergia LiDAR + ERA5: O projeto investiga a integração de dados observacionais de LiDAR (precisão local, mas custo elevado e escasso) com o ERA5 (ampla cobertura e gratuito).
-- Objetivo: Determinar em que medida a base global abundante pode complementar ou substituir a infraestrutura local em regiões sem monitoramento, criando um modelo preditivo com maior generalização.
+O objetivo desta etapa é construir uma base de dados temporalmente harmonizada e rastreável, comparar estratégias de alinhamento entre as fontes e realizar uma avaliação estatística preliminar da relação ERA5–LiDAR. Essa preparação constitui uma etapa anterior à investigação de modelos preditivos.
 
----
+## Objetivos
 
-## 🧩 Estratégia de Alinhamento entre as Fontes
+- Caracterizar as fontes LiDAR e ERA5 e inspecionar sua qualidade temporal.
+- Derivar `ws100` do ERA5 a partir das componentes `u100` e `v100`.
+- Harmonizar os timestamps LiDAR com a referência UTC adotada no projeto.
+- Comparar duas estratégias de alinhamento temporal entre as fontes.
+- Investigar a consistência do ERA5 em relação às observações locais por meio de calibração estatística preliminar.
+- Organizar um fluxo de preparação de dados que possa ser reproduzido e evoluído em etapas posteriores.
 
-Combinar um dado pontual e de alta frequência (LiDAR) com um dado de grade e
-frequência mais baixa (ERA5) exige decisões metodológicas explícitas. As
-estratégias empregadas nesta fase foram:
+## Fontes de dados
 
-1. **Alinhamento temporal**
-   *(preencher: como os timestamps de 10 min do LiDAR foram compatibilizados
-   com a resolução horária do ERA5 — reamostragem, agregação, interpolação?)*
+| Fonte | Características utilizadas |
+|---|---|
+| **LiDAR — WindCube V2** | Medições observacionais locais, com resolução nominal de 10 minutos. A variável utilizada nesta etapa é a velocidade do vento a 100 m (`ws100`). |
+| **ERA5 — Copernicus/ECMWF** | Dados de reanálise em resolução horária. A velocidade do vento a 100 m é derivada de `u100` e `v100`. |
 
-2. **Alinhamento espacial**
-   *(preencher: como foi selecionado o ponto de grade do ERA5 mais próximo à
-   estação LiDAR — vizinho mais próximo, interpolação bilinear?)*
+A análise do ERA5 considera o período de setembro a novembro de 2021. Para a comparação, é selecionada a célula de grade mais próxima das coordenadas de referência do sítio de medição (latitude -2,69; longitude -42,56).
 
-3. **Harmonização de unidades e alturas**
-   *(preencher: como os dados de diferentes alturas de medição foram
-   compatibilizados entre as duas fontes — extrapolação por perfil de
-   potência do vento, por exemplo?)*
+## Metodologia
 
-4. **Métricas de validação do alinhamento**
-   *(preencher: quais métricas foram usadas para validar que o alinhamento
-   fez sentido fisicamente — correlação entre as séries LiDAR x ERA5,
-   diferença média (bias), RMSE entre as fontes antes de qualquer modelo?)*
+### 1. Inspeção e preparação
 
----
+A análise exploratória verifica a estrutura dos arquivos, as variáveis disponíveis, a continuidade temporal e a presença de valores ausentes ou timestamps duplicados.
 
-## 📊 Análise Exploratória e Resultados Pré-Modelo
+No ERA5, a variável `ws100` é calculada pela magnitude das componentes do vento:
 
-Antes de qualquer modelagem preditiva, esta fase produziu os seguintes
-achados sobre o comportamento dos dados:
+```python
+ws100 = (u100**2 + v100**2)**0.5
+```
 
-- **Padrões cíclicos diários:** *(preencher: há variação sistemática por
-  horário do dia? A que se atribui — brisa marítima/terrestre, gradiente
-  térmico?)*
-- **Correlação entre variáveis:** *(preencher: quais variáveis mostraram
-  maior relação com a velocidade do vento na altura-alvo?)*
-- **Qualidade dos dados:** *(preencher: dados faltantes, outliers,
-  inconsistências identificadas e como foram tratados)*
-- **Concordância LiDAR x ERA5:** *(preencher: o quanto as duas fontes
-  concordam entre si? Isso valida o uso combinado das duas na Fase 2?)*
+Os timestamps LiDAR são reconstruídos a partir dos campos temporais e ajustados à referência UTC utilizada no projeto.
 
-> Esses resultados são o que orientam diretamente as decisões de modelagem
-> da próxima fase — por exemplo, quais variáveis entram no modelo e qual
-> tamanho de janela temporal faz sentido testar.
+### 2. Estratégias de alinhamento
 
----
+- **Abordagem A — agregação horária do LiDAR:** calcula a média de `ws100` em uma janela horária centrada, associando o resultado ao timestamp de referência horário do ERA5.
+- **Abordagem B — interpolação do ERA5:** interpola linearmente a série horária do ERA5 para intervalos de dez minutos e realiza o pareamento com a série LiDAR em sua frequência nominal.
 
-## 🎯 Próximos Passos (Fase 2 — em andamento)
+As duas abordagens são mantidas como produtos distintos. A interpolação da Abordagem B cria valores intermediários entre registros horários, mas não acrescenta novas observações meteorológicas ao ERA5.
 
-- Desenvolvimento de modelo LSTM (uni/bidirecional) como baseline
-- Evolução para arquitetura Seq2Seq com mecanismo de atenção
-- Avaliação com métricas RMSE/MAE e validação via rolling forecasting
-- *(repositório/documentação da Fase 2 será linkado aqui quando disponível)*
+### 3. Calibração estatística preliminar (MOS-01)
 
----
-## 📝 Licença
-Distribuído sob a licença MIT. Veja `LICENSE` para mais informações.
+O experimento MOS-01 utiliza a base horária da Abordagem A para investigar se uma correção estatística simples reduz as discrepâncias entre ERA5 e LiDAR. A avaliação utiliza partições cronológicas, sem embaralhamento, separando treino, validação e teste.
+
+Nesta etapa, o MOS é tratado como um experimento retrospectivo de consistência e calibração. Ele não representa uma previsão de vento futuro.
+
+## Resultados registrados
+
+Os valores abaixo correspondem às saídas documentadas nos notebooks auditados para o recorte analisado.
+
+| Estratégia | Pares | Correlação de Pearson | MAE (m/s) | RMSE (m/s) | BIAS (m/s) |
+|---|---:|---:|---:|---:|---:|
+| A — janela horária tradicional | 1.266 | 0,6636 | 1,5388 | 1,8062 | -1,3117 |
+| A — janela horária centrada | 1.266 | 0,6588 | 1,5451 | 1,8118 | -1,3091 |
+| B — ERA5 interpolado para 10 min | 7.540 | 0,6263 | 1,5918 | 1,8869 | -1,3094 |
+
+Na Abordagem B, foram obtidos **7.540 pares em 7.609 slots teóricos (99,09% de cobertura)**, sem timestamps duplicados ou valores ausentes após as verificações registradas.
+
+As métricas das Abordagens A e B não devem ser interpretadas como uma comparação direta de desempenho: elas utilizam frequências e quantidades de amostras diferentes. Uma comparação conclusiva exige colocar as duas séries em uma mesma escala temporal e período de avaliação.
+
+No MOS-01, a correção média do viés apresentou os menores erros no conjunto de teste, com **RMSE de 0,9532 m/s** e **MAE de 0,7205 m/s**. Esse resultado é preliminar e restrito ao recorte temporal avaliado; sua estabilidade ainda precisa ser verificada em outras janelas.
+
+## Organização dos notebooks
+
+1. `1_Inspecao_dos_Metadados_EDA_auditado.ipynb` — inspeção das fontes e análise exploratória.
+2. `1_2_Interpolacao_Temporal_Analise_de_Erro_auditado.ipynb` — implementação e auditoria das Abordagens A e B.
+3. `MOS_01_calibracao_linear_horaria_ERA5_auditado.ipynb` — calibração estatística preliminar com a base horária da Abordagem A.
+
+Os arquivos de dados utilizados na pesquisa estão na pasta `data/`:
+
+- `dataset.csv` — dados observacionais LiDAR.
+- `era5_dataset.nc` — dados ERA5 em formato NetCDF.
+
+## Escopo e limitações atuais
+
+O estágio documentado neste repositório concentra-se em **engenharia, harmonização, alinhamento e validação estatística dos dados**. A etapa de modelagem preditiva ainda não está implementada nesta trilha de pesquisa.
+
+Também é importante distinguir os experimentos registrados nos notebooks da implementação modular mantida no repositório complementar [MLOps-Wind-Speed-Forecasting-Using-LiDAR-ERA5](https://github.com/Ig0r-or/MLOps-Wind-Speed-Forecasting-Using-LiDAR-ERA5). Os dois repositórios possuem responsabilidades relacionadas, mas ainda não formam uma execução ponta a ponta única: parte das verificações mais recentes e o MOS-01 permanecem nos notebooks.
+
+A arquitetura medalhão (Bronze, Silver e Gold) é uma referência proposta para organizar o ciclo de vida dos dados; as três camadas ainda não estão materializadas como estrutura física neste repositório.
+
+## Próximas etapas
+
+- Consolidar a comparação A/B em um mesmo período e escala temporal.
+- Incorporar ao pipeline modular as verificações de qualidade e cardinalidade já presentes no notebook.
+- Auditar lacunas, valores extremos e critérios físicos de qualidade do LiDAR.
+- Repetir o MOS-01 em diferentes janelas temporais e avaliar a estabilidade da calibração.
+- Melhorar a rastreabilidade das execuções, parâmetros e artefatos gerados.
+- Após estabilizar a base de dados, avançar para a investigação de modelos preditivos.
+
+## Stack
+
+`Python` · `Pandas` · `NumPy` · `xarray` · `Matplotlib` · `Jupyter Notebook` · `NetCDF` · `Parquet`
+
+## Licença
+
+Distribuído sob a licença MIT. Consulte o arquivo [LICENSE](LICENSE).
 
 ---
 
